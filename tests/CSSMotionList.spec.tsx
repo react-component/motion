@@ -173,4 +173,76 @@ describe('CSSMotionList', () => {
       '1',
     );
   });
+
+  it('should forward onEnterPrepare, onLeavePrepare, and forceRender to CSSMotion without leaking to wrapper', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const onEnterPrepare = jest.fn();
+    const onLeavePrepare = jest.fn();
+    const CSSMotion = genCSSMotion({ transitionSupport: true });
+    const CSSMotionList = genCSSMotionList(true, CSSMotion);
+
+    const Demo = ({ keys }: { keys: string[] }) => (
+      <CSSMotionList
+        motionName="transition"
+        keys={keys}
+        forceRender
+        onEnterPrepare={onEnterPrepare}
+        onLeavePrepare={onLeavePrepare}
+      >
+        {({ key, style, className }) => (
+          <div
+            key={key}
+            style={style}
+            className={clsx('motion-box', className)}
+          >
+            {key}
+          </div>
+        )}
+      </CSSMotionList>
+    );
+
+    const flush = async () => {
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => {
+          jest.runAllTimers();
+          await Promise.resolve();
+        });
+      }
+    };
+
+    const { container, rerender } = render(<Demo keys={['a']} />);
+    await flush();
+    act(() => {
+      fireEvent.transitionEnd(container.querySelector('.motion-box'));
+    });
+
+    // Trigger leave -> onLeavePrepare should be called
+    rerender(<Demo keys={[]} />);
+    await flush();
+    expect(onLeavePrepare).toHaveBeenCalledTimes(1);
+
+    // Re-add while still leaving -> onEnterPrepare should be called
+    rerender(<Demo keys={['a']} />);
+    await flush();
+    expect(onEnterPrepare).toHaveBeenCalledTimes(1);
+    act(() => {
+      fireEvent.transitionEnd(container.querySelector('.motion-box'));
+    });
+
+    // Leave to completion
+    rerender(<Demo keys={[]} />);
+    await flush();
+    act(() => {
+      fireEvent.transitionEnd(container.querySelector('.motion-box'));
+    });
+    await flush();
+    expect(onLeavePrepare).toHaveBeenCalledTimes(2);
+
+    // None of the motion props should leak to the wrapper div
+    const propWarnings = errorSpy.mock.calls.filter(args =>
+      String(args[0]).includes('React does not recognize'),
+    );
+    expect(propWarnings).toHaveLength(0);
+    errorSpy.mockRestore();
+  });
 });
