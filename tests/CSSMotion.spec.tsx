@@ -284,6 +284,41 @@ describe('CSSMotion', () => {
     });
 
     describe('deadline should work', () => {
+      it('does not apply the appear deadline to a leave without one', () => {
+        const onLeaveEnd = jest.fn();
+        const renderMotion = (visible: boolean) => (
+          <CSSMotion
+            motionName="transition"
+            visible={visible}
+            motionDeadline={visible ? 1000 : undefined}
+            onLeaveEnd={onLeaveEnd}
+          >
+            {({ className }, ref) => <div ref={ref} className={className} />}
+          </CSSMotion>
+        );
+
+        const { container, rerender } = render(renderMotion(true));
+        act(() => {
+          jest.advanceTimersByTime(100);
+        });
+        expect(container.firstChild).toHaveClass('transition-appear-active');
+
+        rerender(renderMotion(false));
+        act(() => {
+          jest.advanceTimersByTime(100);
+        });
+        expect(container.firstChild).toHaveClass('transition-leave-active');
+        act(() => {
+          jest.runAllTimers();
+        });
+        expect(onLeaveEnd).not.toHaveBeenCalled();
+        expect(container.firstChild).toHaveClass('transition-leave-active');
+
+        fireEvent.transitionEnd(container.firstChild);
+        expect(onLeaveEnd).toHaveBeenCalledTimes(1);
+        expect(container.firstChild).toBeNull();
+      });
+
       // NOTE: only test for not crash here
       // Since React 19 not support `findDOMNode` anymore
       // the func call will not get real DOM node

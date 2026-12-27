@@ -179,8 +179,8 @@ export default function useStatus(
         // Patch events when motion needed
         patchMotionEvents(getDomElement());
 
+        clearTimeout(deadlineRef.current);
         if (motionDeadline > 0) {
-          clearTimeout(deadlineRef.current);
           deadlineRef.current = setTimeout(() => {
             onInternalMotionEnd({
               deadline: true,
