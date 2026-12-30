@@ -19,7 +19,7 @@ import {
   STEP_PREPARED,
   STEP_START,
 } from '../interface';
-import useDomMotionEvents from './useDomMotionEvents';
+import useDomMotionEvents, { watchMotionCancel } from './useDomMotionEvents';
 import useIsomorphicLayoutEffect from './useIsomorphicLayoutEffect';
 import useStepQueue, { DoStep, isActive, SkipStep } from './useStepQueue';
 
@@ -68,9 +68,7 @@ export default function useStatus(
   const deadlineRef = useRef(null);
 
   // =========================== Dom Node ===========================
-  function getDomElement() {
-    return getElement();
-  }
+  const getDomElement = useEvent(getElement);
 
   // ========================== Motion End ==========================
   const activeRef = useRef(false);
@@ -199,6 +197,17 @@ export default function useStatus(
 
   const active = isActive(step);
   activeRef.current = active;
+
+  const watchLeave =
+    active &&
+    currentStatus === STATUS_LEAVE &&
+    !visible &&
+    motionDeadline == null;
+  useIsomorphicLayoutEffect(() => {
+    if (!watchLeave) return;
+
+    return watchMotionCancel(getDomElement(), onInternalMotionEnd);
+  }, [watchLeave, getDomElement, onInternalMotionEnd]);
 
   // ============================ Status ============================
   const visibleRef = useRef<boolean | null>(null);

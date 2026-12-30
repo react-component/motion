@@ -1,8 +1,37 @@
+import { raf } from '@rc-component/util';
 import * as React from 'react';
 import { useRef } from 'react';
 
 import type { MotionEvent } from '../interface';
 import { animationEndName, transitionEndName } from '../util/motion';
+
+export function watchMotionCancel(
+  element: HTMLElement,
+  onInternalMotionEnd: (event: MotionEvent) => void,
+) {
+  if (!element?.getAnimations) return;
+
+  let frame: number;
+  function onCancel(event: MotionEvent) {
+    if (event.target !== element || event.pseudoElement) return;
+
+    // A style change can cancel one motion and start another on the same node.
+    raf.cancel(frame);
+    frame = raf(() => {
+      if (!element.getAnimations().length) {
+        onInternalMotionEnd(event);
+      }
+    });
+  }
+
+  element.addEventListener('animationcancel', onCancel);
+  element.addEventListener('transitioncancel', onCancel);
+  return () => {
+    raf.cancel(frame);
+    element.removeEventListener('animationcancel', onCancel);
+    element.removeEventListener('transitioncancel', onCancel);
+  };
+}
 
 export default (
   onInternalMotionEnd: (event: MotionEvent) => void,
