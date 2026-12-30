@@ -19,7 +19,7 @@ import {
   STEP_PREPARED,
   STEP_START,
 } from '../interface';
-import useDomMotionEvents from './useDomMotionEvents';
+import useDomMotionEvents, { watchMotionCancel } from './useDomMotionEvents';
 import useIsomorphicLayoutEffect from './useIsomorphicLayoutEffect';
 import useStepQueue, { DoStep, isActive, SkipStep } from './useStepQueue';
 
@@ -68,9 +68,7 @@ export default function useStatus(
   const deadlineRef = useRef(null);
 
   // =========================== Dom Node ===========================
-  function getDomElement() {
-    return getElement();
-  }
+  const getDomElement = useEvent(getElement);
 
   // ========================== Motion End ==========================
   const activeRef = useRef(false);
@@ -83,7 +81,10 @@ export default function useStatus(
     setStyle([null, null]);
   }
 
-  const onInternalMotionEnd = useEvent((event: MotionEvent) => {
+  const onInternalMotionEnd = useEvent(function (
+    event: MotionEvent,
+    source = event?.target,
+  ) {
     const status = getStatus();
     // Do nothing since not in any transition status.
     // This may happen when `motionDeadline` trigger.
@@ -92,7 +93,7 @@ export default function useStatus(
     }
 
     const element = getDomElement();
-    if (event && !event.deadline && event.target !== element) {
+    if (event && !event.deadline && source !== element) {
       // event exists
       // not initiated by deadline
       // transitionEnd not fired by inner elements
@@ -199,6 +200,17 @@ export default function useStatus(
 
   const active = isActive(step);
   activeRef.current = active;
+
+  const watchLeave =
+    active &&
+    currentStatus === STATUS_LEAVE &&
+    !visible &&
+    motionDeadline == null;
+  useIsomorphicLayoutEffect(() => {
+    if (!watchLeave) return;
+
+    return watchMotionCancel(getDomElement(), onInternalMotionEnd);
+  }, [watchLeave, getDomElement, onInternalMotionEnd]);
 
   // ============================ Status ============================
   const visibleRef = useRef<boolean | null>(null);

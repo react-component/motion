@@ -401,6 +401,140 @@ describe('CSSMotion', () => {
     });
   });
 
+  describe('cancelled leave', () => {
+    function advance(ms = 100) {
+      act(() => {
+        jest.advanceTimersByTime(ms);
+      });
+    }
+
+    function startLeave(props: CSSMotionProps = {}, root?: ShadowRoot) {
+      const onVisibleChanged = jest.fn();
+      const motion = (visible: boolean) => (
+        <CSSMotion
+          motionName="fade"
+          motionAppear={false}
+          visible={visible}
+          onVisibleChanged={onVisibleChanged}
+          {...props}
+        >
+          {({ className }, ref) => <div ref={ref} className={className} />}
+        </CSSMotion>
+      );
+      const { container, rerender } = render(motion(true), { container: root });
+      const panel = container.firstElementChild;
+      panel.getAnimations = () => [];
+      onVisibleChanged.mockClear();
+      rerender(motion(false));
+      advance();
+      expect(panel).toHaveClass('fade-leave-active');
+      return { panel, onVisibleChanged, reopen: () => rerender(motion(true)) };
+    }
+
+    it.each(['animationcancel', 'transitioncancel'])(
+      'finishes leave after %s when no animations remain',
+      type => {
+        const { panel, onVisibleChanged } = startLeave();
+        fireEvent(panel, new Event(type, { bubbles: true }));
+        advance();
+        expect(panel).not.toBeInTheDocument();
+        expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+      },
+    );
+
+    it('ignores finished animations that still apply a fill effect', () => {
+      const { panel, onVisibleChanged } = startLeave();
+      panel.getAnimations = () => [{ playState: 'finished' } as Animation];
+      fireEvent(panel, new Event('animationcancel'));
+      advance();
+      expect(panel).not.toBeInTheDocument();
+      expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+    });
+
+    it('waits for a replacement animation to finish', () => {
+      const { panel, onVisibleChanged } = startLeave();
+      fireEvent(panel, new Event('animationcancel'));
+      panel.getAnimations = () => [
+        { playState: 'finished' } as Animation,
+        { playState: 'running' } as Animation,
+      ];
+      advance(1500);
+      expect(panel).toBeInTheDocument();
+      expect(onVisibleChanged).not.toHaveBeenCalled();
+
+      panel.getAnimations = () => [];
+      fireEvent.animationEnd(panel);
+      expect(panel).not.toBeInTheDocument();
+      expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+    });
+
+    it('finishes leave in a shadow root with the original cancel event', () => {
+      const { container: host } = render(null);
+      const root = host.attachShadow({ mode: 'open' });
+      const onLeaveEnd = jest.fn();
+      const { panel, onVisibleChanged } = startLeave({ onLeaveEnd }, root);
+      const event = new Event('transitioncancel', { bubbles: true });
+      fireEvent(panel, event);
+      advance();
+
+      expect(panel).not.toBeInTheDocument();
+      expect(onLeaveEnd).toHaveBeenCalledTimes(1);
+      expect(onLeaveEnd.mock.calls[0][1]).toBe(event);
+      expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+    });
+
+    it('discards a pending cancellation when the panel reopens', () => {
+      const { panel, onVisibleChanged, reopen } = startLeave();
+      fireEvent(panel, new Event('transitioncancel'));
+      reopen();
+      advance();
+      expect(panel).toHaveClass('fade-enter-active');
+      expect(onVisibleChanged).not.toHaveBeenCalled();
+
+      fireEvent.transitionEnd(panel);
+      expect(panel).toBeInTheDocument();
+      expect(onVisibleChanged.mock.calls).toEqual([[true]]);
+    });
+
+    it('ignores cancellations from children and pseudo-elements', () => {
+      const { panel, onVisibleChanged } = startLeave();
+      const child = panel.appendChild(document.createElement('span'));
+      fireEvent(child, new Event('transitioncancel', { bubbles: true }));
+      advance();
+      const event = new Event('animationcancel');
+      Object.assign(event, { pseudoElement: '::before' });
+      fireEvent(panel, event);
+      advance();
+      expect(panel).toBeInTheDocument();
+      expect(onVisibleChanged).not.toHaveBeenCalled();
+    });
+
+    it.each([0, 1000])(
+      'respects an explicit motionDeadline of %i',
+      motionDeadline => {
+        const { panel, onVisibleChanged } = startLeave({ motionDeadline });
+        fireEvent(panel, new Event('animationcancel'));
+        advance();
+        expect(panel).toHaveClass('fade-leave-active');
+        expect(onVisibleChanged).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lets onLeaveEnd keep waiting after a cancellation', () => {
+      const onLeaveEnd = jest.fn().mockReturnValueOnce(false);
+      const { panel, onVisibleChanged } = startLeave({ onLeaveEnd });
+      const event = new Event('transitioncancel');
+      fireEvent(panel, event);
+      advance();
+      expect(onLeaveEnd).toHaveBeenCalledWith(panel, event);
+      expect(panel).toBeInTheDocument();
+      expect(onVisibleChanged).not.toHaveBeenCalled();
+
+      fireEvent.transitionEnd(panel);
+      expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+    });
+  });
+
   describe('animation', () => {
     const actionList = [
       {
