@@ -408,7 +408,7 @@ describe('CSSMotion', () => {
       });
     }
 
-    function startLeave(props: CSSMotionProps = {}) {
+    function startLeave(props: CSSMotionProps = {}, root?: ShadowRoot) {
       const onVisibleChanged = jest.fn();
       const motion = (visible: boolean) => (
         <CSSMotion
@@ -421,7 +421,7 @@ describe('CSSMotion', () => {
           {({ className }, ref) => <div ref={ref} className={className} />}
         </CSSMotion>
       );
-      const { container, rerender } = render(motion(true));
+      const { container, rerender } = render(motion(true), { container: root });
       const panel = container.firstElementChild;
       panel.getAnimations = () => [];
       onVisibleChanged.mockClear();
@@ -442,10 +442,22 @@ describe('CSSMotion', () => {
       },
     );
 
+    it('ignores finished animations that still apply a fill effect', () => {
+      const { panel, onVisibleChanged } = startLeave();
+      panel.getAnimations = () => [{ playState: 'finished' } as Animation];
+      fireEvent(panel, new Event('animationcancel'));
+      advance();
+      expect(panel).not.toBeInTheDocument();
+      expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+    });
+
     it('waits for a replacement animation to finish', () => {
       const { panel, onVisibleChanged } = startLeave();
       fireEvent(panel, new Event('animationcancel'));
-      panel.getAnimations = () => [{ playState: 'running' } as Animation];
+      panel.getAnimations = () => [
+        { playState: 'finished' } as Animation,
+        { playState: 'running' } as Animation,
+      ];
       advance(1500);
       expect(panel).toBeInTheDocument();
       expect(onVisibleChanged).not.toHaveBeenCalled();
@@ -453,6 +465,21 @@ describe('CSSMotion', () => {
       panel.getAnimations = () => [];
       fireEvent.animationEnd(panel);
       expect(panel).not.toBeInTheDocument();
+      expect(onVisibleChanged.mock.calls).toEqual([[false]]);
+    });
+
+    it('finishes leave in a shadow root with the original cancel event', () => {
+      const { container: host } = render(null);
+      const root = host.attachShadow({ mode: 'open' });
+      const onLeaveEnd = jest.fn();
+      const { panel, onVisibleChanged } = startLeave({ onLeaveEnd }, root);
+      const event = new Event('transitioncancel', { bubbles: true });
+      fireEvent(panel, event);
+      advance();
+
+      expect(panel).not.toBeInTheDocument();
+      expect(onLeaveEnd).toHaveBeenCalledTimes(1);
+      expect(onLeaveEnd.mock.calls[0][1]).toBe(event);
       expect(onVisibleChanged.mock.calls).toEqual([[false]]);
     });
 

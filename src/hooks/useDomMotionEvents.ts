@@ -7,7 +7,7 @@ import { animationEndName, transitionEndName } from '../util/motion';
 
 export function watchMotionCancel(
   element: HTMLElement,
-  onInternalMotionEnd: (event: MotionEvent) => void,
+  onInternalMotionEnd: (event: MotionEvent, source: HTMLElement) => void,
 ) {
   if (!element?.getAnimations) return;
 
@@ -18,8 +18,11 @@ export function watchMotionCancel(
     // A style change can cancel one motion and start another on the same node.
     raf.cancel(frame);
     frame = raf(() => {
-      if (!element.getAnimations().length) {
-        onInternalMotionEnd(event);
+      // A finished animation can still be listed because of its fill mode.
+      const animations = element.getAnimations();
+      if (animations.every(animation => animation.playState === 'finished')) {
+        // A shadow root can clear event.target after dispatch.
+        onInternalMotionEnd(event, element);
       }
     });
   }

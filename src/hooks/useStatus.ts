@@ -81,7 +81,10 @@ export default function useStatus(
     setStyle([null, null]);
   }
 
-  const onInternalMotionEnd = useEvent((event: MotionEvent) => {
+  const onInternalMotionEnd = useEvent(function (
+    event: MotionEvent,
+    source = event?.target,
+  ) {
     const status = getStatus();
     // Do nothing since not in any transition status.
     // This may happen when `motionDeadline` trigger.
@@ -90,7 +93,7 @@ export default function useStatus(
     }
 
     const element = getDomElement();
-    if (event && !event.deadline && event.target !== element) {
+    if (event && !event.deadline && source !== element) {
       // event exists
       // not initiated by deadline
       // transitionEnd not fired by inner elements
