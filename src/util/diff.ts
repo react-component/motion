@@ -92,7 +92,7 @@ export function diffKeys(
    * Merge same key when it remove and add again:
    *    [1 - add, 2 - keep, 1 - remove] -> [1 - keep, 2 - keep]
    */
-  const keys: Record<RawKeyType, number> = {};
+  const keys: Record<RawKeyType, number> = Object.create(null);
   list.forEach(({ key }) => {
     keys[key] = (keys[key] || 0) + 1;
   });
