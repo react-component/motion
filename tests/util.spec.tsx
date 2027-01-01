@@ -31,6 +31,16 @@ describe('Util', () => {
     );
   });
 
+  it('keeps a moved key named constructor only once', () => {
+    const first = { key: 'constructor' };
+    const second = { key: 'name' };
+
+    expect(diffKeys([second, first], [first, second])).toEqual([
+      { key: 'constructor', status: 'keep' },
+      { key: 'name', status: 'keep' },
+    ]);
+  });
+
   it('diffKeys', () => {
     // Deduplicate key when move:
     // [1 - add, 2 - keep, 1 - remove] -> [1 - keep, 2 - keep]
